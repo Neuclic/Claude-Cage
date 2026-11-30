@@ -639,7 +639,8 @@ func run() int {
 		return 0
 	}
 	if args[0] == "run" {
-		// Before the switch to the environment directory below.
+		// The guest directory is chosen from the directory where the command
+		// was started. The process working directory is left unchanged.
 		here, hereErr := os.Getwd()
 		if args, err = followRunDirectory(path, args, here, hereErr, os.Stderr, terminalConfirm(os.Stdin, os.Stderr)); err != nil {
 			return fail(err)
@@ -651,14 +652,14 @@ func run() int {
 		}
 		return 0
 	}
-	// Every Cage operation targets this profile's one persistent environment.
+	// These commands use this profile's one persistent environment. The
+	// directory has to exist before the CLI names the VM from it. The process
+	// working directory stays where the command was started: terminal tools
+	// read that directory from the foreground process.
 	switch args[0] {
 	case "up", "login", "shell", "run", "claude", "stop", "doctor", "access", "name":
 		directory := cage.EnvironmentDir(filepath.Dir(path))
 		if err := os.MkdirAll(directory, 0700); err != nil {
-			return fail(err)
-		}
-		if err := os.Chdir(directory); err != nil {
 			return fail(err)
 		}
 	}

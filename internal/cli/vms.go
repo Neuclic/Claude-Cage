@@ -23,7 +23,7 @@ import (
 func (e *app) target(ctx context.Context, verb string, args []string) (name string, status int) {
 	switch len(args) {
 	case 0:
-		wd, err := vmname.AbsDir("")
+		wd, err := e.projectDir("")
 		if err != nil {
 			fmt.Fprintf(e.io.Stderr, "Error: %v\n", err)
 			return "", 1

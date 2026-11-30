@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/Lee-xeo/Claude-Cage/internal/version"
-	"github.com/Lee-xeo/Claude-Cage/internal/vmname"
 )
 
 //go:embed help.txt
@@ -227,7 +226,7 @@ func (e *app) nameCmd(args []string, io IO) int {
 	if len(args) > 0 {
 		dir = args[0]
 	}
-	abs, err := vmname.AbsDir(dir)
+	abs, err := e.projectDir(dir)
 	if err != nil {
 		fmt.Fprintf(io.Stderr, "Error: %v\n", err)
 		return 1

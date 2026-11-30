@@ -189,7 +189,7 @@ func (e *app) doctorCmd(ctx context.Context, args []string) int {
 		d.line("info", netguard.FileName+": present")
 	}
 
-	wd, _ := vmname.AbsDir("")
+	wd, _ := e.projectDir("")
 	d.section(fmt.Sprintf("This directory (%s)", wd))
 	d.directory(ctx, wd, getVM)
 

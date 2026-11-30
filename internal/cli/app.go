@@ -207,3 +207,14 @@ func (e *app) instanceName(dir string) string {
 	}
 	return e.names.Name(dir)
 }
+
+// projectDir is the directory that names this command's VM. Cage has one
+// persistent environment per profile, so its commands use that directory
+// even when the process was started in a project. Agent-vm still uses the
+// process working directory. An explicit dir is resolved as given.
+func (e *app) projectDir(dir string) (string, error) {
+	if e.cageProfile != "" && dir == "" {
+		dir = cage.EnvironmentDir(e.cageProfile)
+	}
+	return vmname.AbsDir(dir)
+}
