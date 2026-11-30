@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 )
 
 func (s *Server) cliPinnedAccount() (string, error) {
@@ -199,7 +200,7 @@ func (s *Server) cliAccountCommand(ctx context.Context, c *hostCLIConn, in hostC
 	return c.event(hostCLIEvent{Type: "exit"})
 }
 
-func (s *Server) cliDefaultAccount(project string) (claudeSelection, error) {
+func (s *Server) cliDefaultAccount(ctx context.Context, project string) (claudeSelection, error) {
 	id, err := s.cliPinnedAccount()
 	if err != nil {
 		return claudeSelection{}, err
@@ -210,6 +211,10 @@ func (s *Server) cliDefaultAccount(project string) (claudeSelection, error) {
 	}
 	// A single account registered by the desktop is not automatically
 	// enrolled in scheduling. It is still the user's only CLI identity.
+	// Archiving the guest's original default login also leaves one unscheduled
+	// record, but its hosted directory starts with credentials only. While
+	// that same subscription is still signed in on the original directory,
+	// keep launching it so settings, plugins and local state stay put.
 	list, readErr := s.cliAccountRoster()
 	if readErr != nil {
 		return selection, readErr
@@ -217,10 +222,30 @@ func (s *Server) cliDefaultAccount(project string) (claudeSelection, error) {
 	if len(list.Accounts) == 1 {
 		a := list.Accounts[0]
 		if !a.Enabled && a.Status == "ready" && !a.CodeUnlinked {
+			if s.defaultConfigStillHasAccount(ctx, a) {
+				return claudeSelection{ID: a.ID, GuestID: "default", Subject: a.subject()}, nil
+			}
 			return s.selectClaudeAccount(a.ID, false, project)
 		}
 	}
 	return selection, err
+}
+
+func (a claudeAccount) subject() string {
+	return (claudeGuestSnapshot{LoggedIn: true, Email: a.Email, Organization: a.Organization}).subject()
+}
+
+// defaultConfigStillHasAccount reports whether the guest's original config
+// directory is still signed in as this archived account. A probe that cannot
+// be read leaves the hosted profile in place.
+func (s *Server) defaultConfigStillHasAccount(ctx context.Context, a claudeAccount) bool {
+	if a.Source != "managed" || a.subject() == "" {
+		return false
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	reading, err := s.probeClaude(probeCtx, "default")
+	return err == nil && reading.subject() != "" && reading.subject() == a.subject()
 }
 
 // A login the CLI user just completed can be used explicitly without
