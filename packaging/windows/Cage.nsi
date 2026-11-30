@@ -552,12 +552,25 @@ Section "Cage" Main
     Call WriteInstallDiagnostic
     ${If} $0 != 0
       DetailPrint "$1"
+      StrCpy $2 $1
       nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\installation-files.ps1" -Operation complete -Target "$INSTDIR" -Receipt "$TransactionRecord" $DiagnosticArguments'
       Pop $0
       Pop $1
+      ; Nothing was parked in the backup folder and the previous install is
+      ; still recognizable. A helper that dies before complete can remove the
+      ; receipt would otherwise block the next update and uninstall.
+      ${If} ${FileExists} "$TransactionRecord"
+      ${AndIf} ${FileExists} "$INSTDIR\Cage.install-id"
+      ${AndIfNot} ${FileExists} "$BackupDir"
+        Delete "$TransactionRecord"
+      ${EndIf}
       RMDir /r "$StageDir"
       SetErrorLevel 2
-      Abort "$(CageSetupBusyFiles)"
+      ${If} $2 != ""
+        Abort "$(CageSetupBusyFiles)$\r$\n$2"
+      ${Else}
+        Abort "$(CageSetupBusyFiles)"
+      ${EndIf}
     ${EndIf}
     DetailPrint "$(CageSetupDetail8)"
     !insertmacro InstallPhase "moving_personal_files"

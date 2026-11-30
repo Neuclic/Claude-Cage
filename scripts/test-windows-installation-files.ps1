@@ -144,6 +144,28 @@ function Test-InstallerTransaction {
     Write-Output 'PASS: production NSIS silently installed/uninstalled its text-only fixture through PowerShell 5.1 transactions; no application or VM was started.'
 }
 try {
+    # Windows PowerShell 5.1 binds Dictionary::new(StringComparer) to the open
+    # generic ctor(Int32, IEqualityComparer`1<!0>) inside this helper. The
+    # closed constructor is invoked by reflection instead.
+    $helperText = [IO.File]::ReadAllText($helper)
+    Check ($helperText -notmatch '\]::new\(\[StringComparer\]') 'Helper still uses the PowerShell 5.1 generic constructor binder.'
+    $parsed = [Management.Automation.Language.Parser]::ParseFile($helper, [ref]$null, [ref]$null)
+    foreach ($name in @('New-ClosedCollection', 'New-OrdinalDictionary', 'New-OrdinalSet')) {
+        $definition = $parsed.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+        Check ($null -ne $definition) "Helper is missing $name."
+        Invoke-Expression $definition.Extent.Text
+    }
+    $ignoreCase = New-OrdinalDictionary
+    $ignoreCase.Add('Program.txt', 'abc')
+    Check ($ignoreCase.ContainsKey('program.TXT')) 'Manifest map did not ignore ASCII case.'
+    Check (-not $ignoreCase.ContainsKey('program.txt ')) 'Manifest map ignored more than case.'
+    $turkish = New-OrdinalDictionary
+    $turkish.Add([string][char]0x0130, 'dotted')
+    Check (-not $turkish.ContainsKey('i')) 'Manifest map used culture-sensitive case folding.'
+    $names = New-OrdinalSet
+    [void]$names.Add('CageData')
+    Check ($names.Contains('cagedata')) 'Path set did not ignore ASCII case.'
+
     if ($InstallerSmoke) { Test-InstallerTransaction }
     # A new install has no backup path or existing ownership manifest.
     $scenario = Join-Path $root 'first-install'

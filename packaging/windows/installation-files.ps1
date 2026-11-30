@@ -48,8 +48,32 @@ if ($Operation -eq 'lock-key') {
 $manifestName = 'Cage.install-files.json'
 $identityName = 'Cage.install-id'
 
+# Windows PowerShell 5.1 can bind Dictionary/HashSet::new(StringComparer) to the
+# open generic constructor Dictionary`2..ctor(Int32, IEqualityComparer`1<!0>) and
+# throw MissingMethodException. Calling that constructor from a fresh prompt
+# still succeeds. Prepare compiles verified deletion before it builds these
+# maps, which hides the failure; detach and later operations run in a new
+# process and hit it while moving the previous install. Construct the closed
+# type through reflection so the script binder never selects that constructor.
+function New-ClosedCollection([type]$OpenType, [type[]]$Arguments, [object[]]$Values) {
+    $closed = $OpenType.MakeGenericType($Arguments)
+    $comparer = [Collections.Generic.IEqualityComparer`1].MakeGenericType($Arguments[0])
+    $ctor = $closed.GetConstructor([type[]]@($comparer))
+    if ($null -eq $ctor) { throw 'Ordinal collection constructor is unavailable.' }
+    # A dictionary or set returned bare is enumerated into key/value output.
+    return ,$ctor.Invoke($Values)
+}
+
+function New-OrdinalDictionary {
+    return ,(New-ClosedCollection ([Collections.Generic.Dictionary`2]) ([type[]]@([string], [string])) @([StringComparer]::OrdinalIgnoreCase))
+}
+
+function New-OrdinalSet {
+    return ,(New-ClosedCollection ([Collections.Generic.HashSet`1]) ([type[]]@([string])) @([StringComparer]::OrdinalIgnoreCase))
+}
+
 function Read-FileManifest([string]$Path) {
-    $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $files = New-OrdinalDictionary
     if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return ,$files }
     if ((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return ,$files }
     try {
@@ -69,7 +93,7 @@ function Read-FileManifest([string]$Path) {
 }
 
 function Directory-Paths([string[]]$Paths) {
-    $directories = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $directories = New-OrdinalSet
     $null = $directories.Add('')
     foreach ($path in $Paths) {
         $parent = Split-Path $path -Parent
@@ -210,7 +234,7 @@ function Preserved-Destination([string]$Relative, [bool]$Quarantine) {
 }
 
 function Program-Names([string]$Root) {
-    $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $names = New-OrdinalSet
     foreach ($path in (Read-FileManifest (Join-Path $Root $manifestName)).Keys) { $null = $names.Add(($path -split '/')[0]) }
     foreach ($name in @($manifestName, 'Uninstall.exe')) { $null = $names.Add($name) }
     return ,$names
@@ -463,7 +487,7 @@ if ($Operation -eq 'prepare') {
 } elseif ($Operation -eq 'cleanup') {
     $diagnosticStep = 'verifying_previous_file_ownership'
     $transfer = Get-Content -LiteralPath $Receipt -Raw -Encoding UTF8 | ConvertFrom-Json
-    $deleted = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $deleted = New-OrdinalSet
     $actual = @(Read-Tree $Source @($transfer.files.path) | Where-Object { !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { Relative-Path $Source $_.FullName })
     foreach ($entry in $transfer.files) {
         if ($entry.path -notin $actual) { continue }
