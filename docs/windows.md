@@ -157,3 +157,5 @@ $env:Path = "$(Join-Path $tools 'nsis-3.13');$env:Path"
 ## 静默安装选项
 
 静默安装可同时传入 `/DESKTOPSHORTCUT=0|1` 和 `/STARTMENUSHORTCUT=0|1`。若指定安装目录，`/D=` 必须是最后一项，只出现一次。目录要用绝对盘符和反斜杠，路径中有空格也无需加引号。未提供快捷方式参数的静默更新沿用上次选择。
+
+`/DIAGNOSTICS=` 后面跟一个可写的 JSON 路径时，安装器会记下当前阶段、结果和失败步骤。静默安装没有这个参数时，同样的记录写到临时目录的 `Cage-setup-diagnostics.json`。解包失败和写出卸载程序失败会分成两步，`helperExit` 分别为 `unpack_files:` 和 `write_uninstaller:` 加最后的 Win32 错误码。安装器进程还没执行到自己的脚本就退出时，这个文件不会出现。

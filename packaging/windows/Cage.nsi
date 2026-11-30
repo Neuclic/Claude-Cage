@@ -82,14 +82,22 @@ Var BusyImage
 !include "CageInstallerLanguageSelection.nsh"
 
 Function WriteInstallDiagnostic
-  ${If} $DiagnosticFile != ""
-    Push $2
-    Push $3
+  Push $2
+  Push $3
+  Push $4
+  StrCpy $4 $DiagnosticFile
+  ; Silent automation has no installer window. When /DIAGNOSTICS= was omitted,
+  ; still leave one JSON record under TEMP so the exit is not only a code.
+  ${If} $4 == ""
+    IfSilent 0 +2
+      StrCpy $4 "$TEMP\Cage-setup-diagnostics.json"
+  ${EndIf}
+  ${If} $4 != ""
     StrCpy $3 0
     IfErrors 0 +2
       StrCpy $3 1
     ClearErrors
-    FileOpen $2 "$DiagnosticFile" w
+    FileOpen $2 "$4" w
     ${IfNot} ${Errors}
       FileWrite $2 '{"phase":"$InstallPhase","status":"$InstallOutcome","helperExit":"$HelperExit"}$\r$\n'
       FileClose $2
@@ -99,9 +107,10 @@ Function WriteInstallDiagnostic
     ${Else}
       ClearErrors
     ${EndIf}
-    Pop $3
-    Pop $2
   ${EndIf}
+  Pop $4
+  Pop $3
+  Pop $2
 FunctionEnd
 
 !macro InstallPhase NAME
@@ -357,12 +366,18 @@ Function .onInit
   ${EndIf}
   !insertmacro InstallPhase "initializing"
   ${IfNot} ${IsNativeAMD64}
+    StrCpy $InstallOutcome "failed"
+    StrCpy $HelperExit "unsupported_architecture"
+    Call WriteInstallDiagnostic
     MessageBox MB_ICONSTOP "$(CageSetupArch)"
     SetErrorLevel 1633
     Quit
   ${EndIf}
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
   ${If} $0 < 19045
+    StrCpy $InstallOutcome "failed"
+    StrCpy $HelperExit "unsupported_windows"
+    Call WriteInstallDiagnostic
     MessageBox MB_ICONSTOP "$(CageSetupWindows)"
     SetErrorLevel 1633
     Quit
@@ -462,8 +477,20 @@ Section "Cage" Main
 !else
   File /r "${APP_DIR}/*"
 !endif
+  ${If} ${Errors}
+    System::Call 'kernel32::GetLastError() i .r0'
+    StrCpy $HelperExit "unpack_files:$0"
+    SetOutPath "$TEMP"
+    RMDir /r "$StageDir"
+    SetErrorLevel 2
+    Abort "$(CageSetupUnpack)"
+  ${EndIf}
+  ClearErrors
+  !insertmacro InstallPhase "writing_uninstaller"
   WriteUninstaller "$StageDir\Uninstall.exe"
   ${If} ${Errors}
+    System::Call 'kernel32::GetLastError() i .r0'
+    StrCpy $HelperExit "write_uninstaller:$0"
     SetOutPath "$TEMP"
     RMDir /r "$StageDir"
     SetErrorLevel 2
